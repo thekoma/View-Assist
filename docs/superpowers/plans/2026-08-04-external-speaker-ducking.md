@@ -113,10 +113,13 @@ Expected exactly:
 ```
 1.0 -> 0.3
 0.5 -> 0.15
-0.35 -> 0.11
+0.35 -> 0.1
 0.1 -> 0.03
 0.03 -> 0.01
 ```
+
+`0.35` gives `0.1`, not `0.11`: the product is `0.105` and `round(2)` breaks that tie downwards.
+Blank lines between the rendered rows come from the loop's own newlines and mean nothing here.
 
 Every result stays inside 0–1 and never rises above the input, which is the property the design
 depends on. No commit: nothing in the repository changed.
