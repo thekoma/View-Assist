@@ -47,8 +47,12 @@ during the exchange and the automation leaves your change alone.
 Nothing is stored outside the running automation, so a Home Assistant restart in the middle of
 an exchange leaves the music low until the next one.
 
+Two satellites sharing one area can still duck the same speakers twice, because each run
+snapshots what it finds.
+
 ### Changelog
 
-| Version | Description     |
-| ------- | --------------- |
-| v 1.0.0 | Initial release |
+| Version | Description                                                                                        |
+| ------- | --------------------------------------------------------------------------------------------------- |
+| v 1.0.1 | Fixed a follow-up turn starting a second run that re-ducked already-ducked speakers and never fully restored them |
+| v 1.0.0 | Initial release                                                                                     |

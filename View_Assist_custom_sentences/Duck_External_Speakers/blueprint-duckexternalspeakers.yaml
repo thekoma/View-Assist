@@ -3,7 +3,7 @@ blueprint:
   description:
     Lower the volume of the speakers in the room while a View Assist satellite is
     listening and answering, then put it back (View Assist duckexternalspeakers
-    v 1.0.0)
+    v 1.0.1)
   domain: automation
   input:
     satellites:
@@ -57,6 +57,7 @@ max: 10
 triggers:
   - trigger: state
     entity_id: !input satellites
+    from: idle
     to: listening
 variables:
   duck_percent: !input duck_percent
@@ -69,7 +70,8 @@ variables:
     {% for e in area_entities(area_id(satellite)) if e.startswith('media_player.') %}
       {% if e not in own and e not in vaca and e not in excluded_players
             and is_state(e, 'playing') and state_attr(e, 'volume_level') is not none %}
-        {% set ns.items = ns.items + [{'entity_id': e, 'volume': state_attr(e, 'volume_level')}] %}
+        {% set vol = state_attr(e, 'volume_level') %}
+        {% set ns.items = ns.items + [{'entity_id': e, 'volume': vol, 'ducked': (vol * duck_percent / 100) | round(2)}] %}
       {% endif %}
     {% endfor %}
     {{ ns.items }}
@@ -83,7 +85,7 @@ actions:
           target:
             entity_id: "{{ repeat.item.entity_id }}"
           data:
-            volume_level: "{{ (repeat.item.volume * duck_percent / 100) | round(2) }}"
+            volume_level: "{{ repeat.item.ducked }}"
   - if:
       - condition: template
         value_template: "{{ not is_state(satellite, 'idle') }}"
@@ -100,7 +102,7 @@ actions:
             - condition: template
               value_template: >
                 {{ (state_attr(repeat.item.entity_id, 'volume_level') | float(-1)
-                    - ((repeat.item.volume * duck_percent / 100) | round(2))) | abs <= 0.02 }}
+                    - repeat.item.ducked) | abs <= 0.02 }}
           then:
             - action: media_player.volume_set
               target:
