@@ -1,0 +1,109 @@
+blueprint:
+  name: View Assist - Duck External Speakers
+  description:
+    Lower the volume of the speakers in the room while a View Assist satellite is
+    listening and answering, then put it back (View Assist duckexternalspeakers
+    v 1.0.0)
+  domain: automation
+  input:
+    satellites:
+      name: Satellites
+      description: The Assist satellites whose wake word should duck the room they are in
+      selector:
+        entity:
+          filter:
+            - domain: assist_satellite
+          multiple: true
+    duck_percent:
+      name: Duck level
+      description:
+        The volume to duck to, as a percentage of what each speaker is playing at.
+        30 means a speaker at 0.5 drops to 0.15.
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 95
+          step: 5
+          unit_of_measurement: "%"
+          mode: slider
+    restore_timeout:
+      name: Restore timeout
+      description:
+        How long to wait for the satellite to return to idle before restoring the
+        volume anyway, in seconds
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 300
+          step: 5
+          unit_of_measurement: s
+          mode: box
+    excluded_players:
+      name: Never duck these
+      description:
+        Extra media players to leave alone. The satellite's own speaker and the
+        companion app players are already excluded, since View Assist ducks those
+        itself.
+      default: []
+      selector:
+        entity:
+          filter:
+            - domain: media_player
+          multiple: true
+mode: parallel
+max: 10
+triggers:
+  - trigger: state
+    entity_id: !input satellites
+    to: listening
+variables:
+  duck_percent: !input duck_percent
+  excluded_players: !input excluded_players
+  satellite: "{{ trigger.entity_id }}"
+  snapshot: >
+    {% set own = device_entities(device_id(satellite)) %}
+    {% set vaca = integration_entities('vaca') %}
+    {% set ns = namespace(items=[]) %}
+    {% for e in area_entities(area_id(satellite)) if e.startswith('media_player.') %}
+      {% if e not in own and e not in vaca and e not in excluded_players
+            and is_state(e, 'playing') and state_attr(e, 'volume_level') is not none %}
+        {% set ns.items = ns.items + [{'entity_id': e, 'volume': state_attr(e, 'volume_level')}] %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.items }}
+actions:
+  - condition: template
+    value_template: "{{ snapshot | count > 0 }}"
+  - repeat:
+      for_each: "{{ snapshot }}"
+      sequence:
+        - action: media_player.volume_set
+          target:
+            entity_id: "{{ repeat.item.entity_id }}"
+          data:
+            volume_level: "{{ (repeat.item.volume * duck_percent / 100) | round(2) }}"
+  - if:
+      - condition: template
+        value_template: "{{ not is_state(satellite, 'idle') }}"
+    then:
+      - wait_for_trigger:
+          - trigger: template
+            value_template: "{{ is_state(satellite, 'idle') }}"
+        timeout: !input restore_timeout
+        continue_on_timeout: true
+  - repeat:
+      for_each: "{{ snapshot }}"
+      sequence:
+        - if:
+            - condition: template
+              value_template: >
+                {{ (state_attr(repeat.item.entity_id, 'volume_level') | float(-1)
+                    - ((repeat.item.volume * duck_percent / 100) | round(2))) | abs <= 0.02 }}
+          then:
+            - action: media_player.volume_set
+              target:
+                entity_id: "{{ repeat.item.entity_id }}"
+              data:
+                volume_level: "{{ repeat.item.volume }}"
